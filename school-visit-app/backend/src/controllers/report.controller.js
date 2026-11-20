@@ -27,7 +27,17 @@ function parseEmailList(value) {
     .split(",")
     .map((email) => email.trim())
     .filter(Boolean);
-}function normalizeWorkMode(value) {
+}
+
+export function isPlaceholderDots(value) {
+  if (!value || typeof value !== "string") return false;
+  const trimmed = value.trim();
+  if (/^\.{3,}$/.test(trimmed)) return true;
+  if (/^(?:[A-Za-z0-9\s_-]+:\s*\.{3,}\s*)+$/.test(trimmed)) return true;
+  return false;
+}
+
+function normalizeWorkMode(value) {
   const normalized = String(value || "").trim();
   return normalized || "School Visit";
 }
@@ -213,8 +223,8 @@ export const createReportController = asyncHandler(async (req, res) => {
     throw new AppError("Program manager email is not valid.", 400);
   }
 
-  if (String(sessionSummary).includes("...") || String(actionItems || "").includes("...")) {
-    throw new AppError("Please replace all ... placeholders with actual visit details before sending.", 400);
+  if (isPlaceholderDots(sessionSummary) || isPlaceholderDots(actionItems)) {
+    throw new AppError("Please replace placeholder dots with actual visit details before sending.", 400);
   }
 
   const invalidCc = parseEmailList(ccEmails).find((email) => !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email));
@@ -1342,6 +1352,10 @@ export const getCoverageGapsController = asyncHandler(async (req, res) => {
   });
 });
 
+function normalizePmKey(value) {
+  return String(value || '').toLowerCase().replace(/[^a-z0-9]/g, '');
+}
+
 async function buildPmCoverage(email, months = 12, stateFilter = '') {
   const normalizedEmail = String(email || '').trim().toLowerCase();
   const windowMonths = Math.max(1, Math.min(120, Number(months) || 12));
@@ -1350,6 +1364,9 @@ async function buildPmCoverage(email, months = 12, stateFilter = '') {
 
   const schoolMaster = await getSchoolMaster().catch(() => ({ states: [], schools: [] }));
   const masterSchools = Array.isArray(schoolMaster?.schools) ? schoolMaster.schools : [];
+  const masterStateSet = new Set(
+    masterSchools.map((school) => String(school.state || '').trim()).filter(Boolean)
+  );
   const oldestRelevant = new Date();
   oldestRelevant.setFullYear(oldestRelevant.getFullYear() - 10);
 
@@ -1370,6 +1387,36 @@ async function buildPmCoverage(email, months = 12, stateFilter = '') {
     lastVisitBySchool.set(key, entry);
   }
 
+  const plans = await VisitPlan.find(
+    { programManagerEmail: normalizedEmail },
+    { state: 1, _id: 0 }
+  ).lean();
+
+  const appSettings = await getAppSettings();
+  const rosterEntry = (appSettings?.programManagers || []).find(
+    (pm) => String(pm.email || '').trim().toLowerCase() === normalizedEmail
+  );
+  const pmNameKey = normalizePmKey(rosterEntry?.name || reports[0]?.programManagerName || '');
+
+  const scopeStates = new Set();
+  for (const report of reports) {
+    const state = String(report.state || '').trim();
+    if (state) scopeStates.add(state);
+  }
+  for (const plan of plans) {
+    const state = String(plan.state || '').trim();
+    if (state) scopeStates.add(state);
+  }
+  for (const school of masterSchools) {
+    const assigned = normalizePmKey(school.assignedProgramManager);
+    if (!assigned || !pmNameKey) continue;
+    if (assigned === pmNameKey || assigned.includes(pmNameKey) || pmNameKey.includes(assigned)) {
+      const state = String(school.state || '').trim();
+      if (state) scopeStates.add(state);
+    }
+  }
+  const scoped = scopeStates.size > 0;
+
   const covered = [];
   const notCovered = [];
   const stateCounts = new Map();
@@ -1380,6 +1427,7 @@ async function buildPmCoverage(email, months = 12, stateFilter = '') {
     const schoolName = String(school.schoolName || '').trim();
     if (!stateName || !schoolName) continue;
     if (stateFilter && stateName.toLowerCase() !== stateFilter.toLowerCase()) continue;
+    if (scoped && !scopeStates.has(stateName)) continue;
 
     const key = `${stateName.toLowerCase()}__${schoolName.toLowerCase()}`;
     const visit = lastVisitBySchool.get(key);
@@ -1432,6 +1480,8 @@ async function buildPmCoverage(email, months = 12, stateFilter = '') {
       .sort((a, b) => b.total - a.total),
     coveredSchools: covered.slice(0, 1000),
     notCoveredSchools: notCovered.slice(0, 1000),
+    scoped,
+    scopeStates: scoped ? [...scopeStates].filter((state) => masterStateSet.has(state)).sort() : [],
   };
 }
 
