@@ -130,15 +130,15 @@ export default function SchoolVisitForm({
 
   const filteredSchools = useMemo(() => {
     return schools
-      .filter((school) => school.state === form.state)
-      .sort((a, b) => a.schoolName.localeCompare(b.schoolName));
+      .filter((school) => school && school.state === form.state)
+      .sort((a, b) => (a?.schoolName || '').localeCompare(b?.schoolName || ''));
   }, [schools, form.state]);
 
   useEffect(() => {
     if (!isSchoolVisitMode || isNewSchool) return;
 
     const selected = schools.find(
-      (school) => school.state === form.state && school.schoolName === form.schoolName
+      (school) => school && school.state === form.state && school.schoolName === form.schoolName
     );
 
     if (!selected) return;
@@ -237,9 +237,9 @@ export default function SchoolVisitForm({
 
   const handleNextStep = () => {
     if (currentStep === 1) {
-      const step1Result = validateStep1(form, { schools, hasSchoolMaster });
-      if (!step1Result.isValid) {
-        setErrors(step1Result.errors);
+      const step1Errors = validateStep1(form, { schools, hasSchoolMaster });
+      if (Object.keys(step1Errors).length > 0) {
+        setErrors(step1Errors);
         setMessage('Please fix highlighted fields in Step 1 before proceeding.');
         return;
       }
@@ -250,9 +250,9 @@ export default function SchoolVisitForm({
     }
 
     if (currentStep === 2) {
-      const step2Result = validateStep2(form, { useManualReportText, purposeGuide, generatedCopy });
-      if (!step2Result.isValid) {
-        setErrors(step2Result.errors);
+      const step2Errors = validateStep2(form, { useManualReportText, purposeGuide, generatedCopy });
+      if (Object.keys(step2Errors).length > 0) {
+        setErrors(step2Errors);
         setMessage('Please fix highlighted fields in Step 2 before proceeding.');
         return;
       }
@@ -263,9 +263,9 @@ export default function SchoolVisitForm({
     }
 
     if (currentStep === 3) {
-      const step3Result = validateStep3(form);
-      if (!step3Result.isValid) {
-        setErrors(step3Result.errors);
+      const step3Errors = validateStep3(form);
+      if (Object.keys(step3Errors).length > 0) {
+        setErrors(step3Errors);
         setMessage('Please fix highlighted fields in Step 3 before proceeding.');
         return;
       }
@@ -281,24 +281,24 @@ export default function SchoolVisitForm({
     if (targetStep > currentStep) {
       if (currentStep === 1) {
         const s1 = validateStep1(form, { schools, hasSchoolMaster });
-        if (!s1.isValid) {
-          setErrors(s1.errors);
+        if (Object.keys(s1).length > 0) {
+          setErrors(s1);
           setMessage('Please complete required fields in Step 1.');
           return;
         }
       }
       if (targetStep > 2) {
         const s2 = validateStep2(form, { useManualReportText, purposeGuide, generatedCopy });
-        if (!s2.isValid) {
-          setErrors(s2.errors);
+        if (Object.keys(s2).length > 0) {
+          setErrors(s2);
           setMessage('Please complete required fields in Step 2.');
           return;
         }
       }
       if (targetStep > 3) {
         const s3 = validateStep3(form);
-        if (!s3.isValid) {
-          setErrors(s3.errors);
+        if (Object.keys(s3).length > 0) {
+          setErrors(s3);
           setMessage('Please complete required fields in Step 3.');
           return;
         }
@@ -374,7 +374,7 @@ export default function SchoolVisitForm({
     }
   };
 
-  const renderError = (field) => errors[field] && <span className="field-error">{errors[field]}</span>;
+  const renderError = (field) => (errors && errors[field] ? <span className="field-error">{errors[field]}</span> : null);
 
   const clearDraft = () => {
     setForm(emptyForm(currentUser));
@@ -394,7 +394,7 @@ export default function SchoolVisitForm({
         [
           { id, savedAt: new Date().toISOString(), form },
           ...drafts.filter(
-            (draft) => draft.form.schoolName !== form.schoolName || draft.form.visitDate !== form.visitDate
+            (draft) => draft?.form?.schoolName !== form.schoolName || draft?.form?.visitDate !== form.visitDate
           ),
         ].slice(0, 15)
       )

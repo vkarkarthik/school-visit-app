@@ -203,7 +203,7 @@ export function handleFormStateChange(prevForm, newState, schools = []) {
 
   // If existing school mode: check if the currently selected school belongs to newState
   const currentSchoolBelongsToNewState = schools.some(
-    (s) => s.state === newState && s.schoolName === prevForm.schoolName
+    (s) => s && s.state === newState && s.schoolName === prevForm.schoolName
   );
 
   return {
@@ -235,7 +235,7 @@ export function validateStep1(form, { schools = [], hasSchoolMaster = true } = {
       errors.schoolName = 'Please select or enter a school name.';
     } else if (!isNewSchool && hasSchoolMaster && form.state) {
       const selectedExists = schools.some(
-        (school) => school.state === form.state && school.schoolName === trimmedSchoolName
+        (school) => school && school.state === form.state && school.schoolName === trimmedSchoolName
       );
       if (!selectedExists) {
         errors.schoolName = "Select a school from the master list or choose 'School not listed'.";
